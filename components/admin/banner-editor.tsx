@@ -1,6 +1,14 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Film, ImageIcon, ImagePlus, Save, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Film,
+  ImageIcon,
+  ImagePlus,
+  Save,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   acceptBanner,
@@ -14,6 +22,7 @@ import { directUpload, fileError } from "@/lib/banner-browser-upload";
 import { errorMessage, request } from "@/lib/request";
 import { Button } from "../ui/button";
 import { Area, Field, fieldValue, slugify } from "./fields";
+import { EditorHeading } from "./editor";
 
 function formatSize(bytes: number) {
   if (bytes >= 1024 * 1024)
@@ -204,13 +213,26 @@ export function BannerEditor({
     (dragging === target ? " is-dragging" : "");
   return (
     <>
-      <div className="admin-heading">
-        <div className="eyebrow">Hero banners</div>
-        <h1>
-          {row ? "Edit banner" : "New banner"}
-          <i>.</i>
-        </h1>
-      </div>
+      <EditorHeading
+        eyebrow="Hero banners"
+        title={row ? "Edit banner" : "New banner"}
+        description={
+          row
+            ? "Update the content, media and publishing settings."
+            : "Create a new hero slide for the homepage."
+        }
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={done}
+          >
+            <ArrowLeft size={16} />
+            Back to banners
+          </Button>
+        }
+      />
       <form className="form-stack banner-editor" onSubmit={submit}>
         <fieldset disabled={busy} className="banner-editor-grid">
           <div className="banner-editor-main">

@@ -2,12 +2,19 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Pencil, Trash2 } from "lucide-react";
 import { type EnquiryView, statuses } from "@/lib/catalog";
 import { request, errorMessage } from "@/lib/request";
-import { Field, Area } from "./fields";
+import { Field, Area, StatusField } from "./fields";
+import {
+  EditorCard,
+  EditorHeading,
+  EditorLayout,
+  SaveBar,
+} from "./editor";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
+
 export function Inbox({ messages }: { messages: EnquiryView[] }) {
   const [edit, setEdit] = useState<EnquiryView | "new" | null>(null);
   const [remove, setRemove] = useState<EnquiryView | null>(null);
@@ -49,113 +56,148 @@ export function Inbox({ messages }: { messages: EnquiryView[] }) {
     }
   }
   const visible = messages.filter((m) => !filter || m.status === filter);
+  if (edit)
+    return (
+      <>
+        <EditorHeading
+          eyebrow="Restaurant inbox"
+          title={row ? "Edit enquiry" : "New enquiry"}
+          description="Keep the guest details, message and follow-up status together."
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setEdit(null)}
+            >
+              <ArrowLeft size={16} />
+              Back to enquiries
+            </Button>
+          }
+        />
+        <form className="admin-editor form-stack" onSubmit={save}>
+          <fieldset className="editor-fieldset" disabled={busy}>
+            <EditorLayout
+              aside={
+                <EditorCard
+                  step="03"
+                  title="Status"
+                  description="Track where this enquiry stands."
+                >
+                  <StatusField value={row?.status ?? "New"} />
+                </EditorCard>
+              }
+            >
+              <EditorCard
+                step="01"
+                title="Guest details"
+                description="Who sent the message."
+              >
+                <div className="field-grid">
+                  <Field
+                    title="Name"
+                    name="name"
+                    defaultValue={row?.name}
+                    required
+                    maxLength={100}
+                  />
+                  <Field
+                    title="Email"
+                    name="email"
+                    type="email"
+                    defaultValue={row?.email}
+                    required
+                    maxLength={254}
+                  />
+                </div>
+              </EditorCard>
+              <EditorCard
+                step="02"
+                title="Message"
+                description="The enquiry as it was received from the website."
+              >
+                <Area
+                  title="Message"
+                  name="message"
+                  defaultValue={row?.message}
+                  required
+                  minLength={8}
+                  maxLength={3000}
+                  rows={7}
+                />
+              </EditorCard>
+            </EditorLayout>
+          </fieldset>
+          <SaveBar
+            note={
+              row
+                ? "Changes are saved to the enquiry log."
+                : "The enquiry appears in the inbox once saved."
+            }
+            busy={busy}
+            onCancel={() => setEdit(null)}
+            saveLabel="Save enquiry"
+          />
+        </form>
+      </>
+    );
   return (
     <>
-      <div className="admin-heading header-row">
-        <div>
-          <div className="eyebrow">Restaurant inbox</div>
-          <h1>
-            Enquiries<i>.</i>
-          </h1>
-        </div>
-        {!edit && (
+      <EditorHeading
+        eyebrow="Restaurant inbox"
+        title="Enquiries"
+        description="Messages and requests submitted through the website contact form."
+        action={
           <Button onClick={() => setEdit("new")}>
             <Plus size={16} />
             Add enquiry
           </Button>
+        }
+      />
+      <div className="panel records">
+        <label className="form-stack">
+          Filter by status
+          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="">All statuses</option>
+            {statuses.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        {visible.map((m) => (
+          <div className="record" key={m.id}>
+            <div className="record-title">
+              <strong>{m.name}</strong>
+              <small>
+                {m.email} ·{" "}
+                {new Intl.DateTimeFormat("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                }).format(new Date(m.createdAt))}
+              </small>
+              <p>{m.message}</p>
+            </div>
+            <span className="record-status">{m.status}</span>
+            <div className="row-actions">
+              <button
+                aria-label={"Edit enquiry from " + m.name}
+                onClick={() => setEdit(m)}
+              >
+                <Pencil size={16} />
+              </button>
+              <button
+                disabled={busy}
+                aria-label={"Delete enquiry from " + m.name}
+                onClick={() => setRemove(m)}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </div>
+        ))}
+        {!visible.length && (
+          <p className="empty-list">No enquiries in this view.</p>
         )}
       </div>
-      {edit ? (
-        <form className="panel editor form-stack" onSubmit={save}>
-          <Field
-            title="Name"
-            name="name"
-            defaultValue={row?.name}
-            required
-            maxLength={100}
-          />
-          <Field
-            title="Email"
-            name="email"
-            type="email"
-            defaultValue={row?.email}
-            required
-            maxLength={254}
-          />
-          <Area
-            title="Message"
-            name="message"
-            defaultValue={row?.message}
-            required
-            minLength={8}
-            maxLength={3000}
-          />
-          <label>
-            Status
-            <select name="status" defaultValue={row?.status || "New"}>
-              {statuses.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <div className="form-actions">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEdit(null)}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button disabled={busy}>{busy ? "Saving…" : "Save enquiry"}</Button>
-          </div>
-        </form>
-      ) : (
-        <div className="panel records">
-          <label className="form-stack">
-            Filter by status
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="">All statuses</option>
-              {statuses.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          {visible.map((m) => (
-            <div className="record" key={m.id}>
-              <div className="record-title">
-                <strong>{m.name}</strong>
-                <small>
-                  {m.email} ·{" "}
-                  {new Intl.DateTimeFormat("en-IN", {
-                    timeZone: "Asia/Kolkata",
-                  }).format(new Date(m.createdAt))}
-                </small>
-                <p>{m.message}</p>
-              </div>
-              <span className="record-status">{m.status}</span>
-              <div className="row-actions">
-                <button
-                  aria-label={"Edit enquiry from " + m.name}
-                  onClick={() => setEdit(m)}
-                >
-                  <Pencil size={16} />
-                </button>
-                <button
-                  disabled={busy}
-                  aria-label={"Delete enquiry from " + m.name}
-                  onClick={() => setRemove(m)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-          ))}
-          {!visible.length && (
-            <p className="empty-list">No enquiries in this view.</p>
-          )}
-        </div>
-      )}
       <Confirm
         open={!!remove}
         onOpenChange={(o) => {

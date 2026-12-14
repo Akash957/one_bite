@@ -8,8 +8,8 @@ import {
   Search,
   Eye,
   EyeOff,
-  Save,
   Star,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -21,7 +21,21 @@ import {
   money,
 } from "@/lib/catalog";
 import { request, errorMessage } from "@/lib/request";
-import { Area, Field, MediaSelect, fieldValue, slugify } from "./fields";
+import {
+  Area,
+  Field,
+  MediaSelect,
+  RatingField,
+  fieldValue,
+  slugify,
+} from "./fields";
+import {
+  EditorCard,
+  EditorHeading,
+  EditorLayout,
+  SaveBar,
+  SwitchField,
+} from "./editor";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { Picture } from "../picture";
@@ -33,6 +47,14 @@ const singular: Record<Kind, string> = {
   offers: "offer",
   gallery: "gallery photo",
   testimonials: "testimonial",
+};
+const contentHelp: Record<Kind, string> = {
+  banners: "The headline, supporting copy and URL for this banner.",
+  categories: "The category name, description and URL used on the menu.",
+  dishes: "The dish name, description and URL shown on the menu.",
+  offers: "The offer headline, label and description shown on the website.",
+  gallery: "The photo caption and description shown in the gallery.",
+  testimonials: "The review title and text shown on the homepage.",
 };
 type Props = {
   kind: Kind;
@@ -48,6 +70,8 @@ export function Collection({ kind, records, categories, media }: Props) {
   const [search, setSearch] = useState("");
   const row = editor === "new" ? null : editor;
   const hasPrice = kind === "dishes" || kind === "offers";
+  const hasDetails =
+    kind === "testimonials" || kind === "dishes" || kind === "offers";
   const visible = records.filter((r) =>
     r.title.toLowerCase().includes(search.toLowerCase()),
   );
@@ -112,180 +136,244 @@ export function Collection({ kind, records, categories, media }: Props) {
   if (editor)
     return (
       <>
-        <div className="admin-heading">
-          <div className="eyebrow">{labels[kind]}</div>
-          <h1>
-            {row ? "Edit" : "New"} {singular[kind]}
-            <i>.</i>
-          </h1>
-        </div>
-        <form
-          key={row?.id || "new"}
-          className="panel editor form-stack"
-          onSubmit={save}
-        >
-          <Field
-            title={kind === "testimonials" ? "Review title" : "Title"}
-            name="title"
-            required
-            maxLength={140}
-            defaultValue={row?.title}
-          />
-          {kind === "testimonials" && (
-            <>
-              <div className="field-grid">
-                <Field
-                  title="Guest name"
-                  name="authorName"
-                  required
-                  maxLength={100}
-                  defaultValue={row?.authorName}
-                />
-                <Field
-                  title="Email address"
-                  name="authorEmail"
-                  type="email"
-                  maxLength={254}
-                  defaultValue={row?.authorEmail}
-                />
-              </div>
-              <label>
-                Rating
-                <select
-                  name="rating"
-                  defaultValue={String(row?.rating ?? 5)}
-                >
-                  {[5, 4, 3, 2, 1].map((rating) => (
-                    <option key={rating} value={rating}>
-                      {rating} {rating === 1 ? "star" : "stars"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
-          <Field
-            title="URL slug"
-            placeholder="Generated from the title when empty"
-            name="slug"
-            pattern="[a-z0-9]+(-[a-z0-9]+)*"
-            maxLength={120}
-            defaultValue={row?.slug}
-          />
-          {(kind === "banners" || kind === "offers") && (
-            <Field
-              title={kind === "banners" ? "Accent headline" : "Offer label"}
-              name="subtitle"
-              maxLength={100}
-              defaultValue={row?.subtitle}
-            />
-          )}
-          <Area
-            title={kind === "testimonials" ? "Guest review" : "Description"}
-            name="description"
-            required={kind === "testimonials"}
-            maxLength={4000}
-            defaultValue={row?.description}
-          />
-          <MediaSelect
-            items={media}
-            value={row?.mediaId}
-            required={kind === "gallery" || kind === "banners"}
-          />
-          {kind === "dishes" && (
-            <div className="field-grid">
-              <label>
-                Category
-                <select
-                  name="categoryId"
-                  defaultValue={row?.categoryId || ""}
-                  required
-                >
-                  <option value="">Choose category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Dietary label
-                <select name="diet" defaultValue={row?.diet || ""}>
-                  <option value="">Unspecified</option>
-                  {diets.map((d) => (
-                    <option key={d}>{d}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-          <div className="field-grid">
-            {hasPrice && (
-              <Field
-                title="Price (₹)"
-                type="number"
-                name="price"
-                min="0"
-                max="1000000"
-                step="0.01"
-                defaultValue={row?.price == null ? "" : row.price / 100}
-              />
-            )}
-            <Field
-              title="Display order"
-              name="position"
-              type="number"
-              min="0"
-              max="99999"
-              defaultValue={row?.position ?? 0}
-              required
-            />
-          </div>
-          <div className="check-row">
-            <label>
-              <input
-                type="checkbox"
-                name="published"
-                defaultChecked={row?.published ?? true}
-              />{" "}
-              Published
-            </label>
-            {(hasPrice || kind === "testimonials") && (
-              <label>
-                <input
-                  type="checkbox"
-                  name="sample"
-                  defaultChecked={row?.sample ?? true}
-                />{" "}
-                Sample content
-              </label>
-            )}
-            {kind === "dishes" && (
-              <label>
-                <input
-                  type="checkbox"
-                  name="featured"
-                  defaultChecked={row?.featured}
-                />{" "}
-                House favourite
-              </label>
-            )}
-          </div>
-          <div className="form-actions">
+        <EditorHeading
+          eyebrow={labels[kind]}
+          title={(row ? "Edit " : "New ") + singular[kind]}
+          description={
+            row
+              ? "Update the details below and save when you are ready."
+              : "Fill in the details below. You can keep it as a draft until it is ready."
+          }
+          action={
             <Button
               type="button"
               variant="outline"
-              onClick={() => setEditor(null)}
               disabled={busy}
+              onClick={() => setEditor(null)}
             >
-              Cancel
+              <ArrowLeft size={16} />
+              Back to {labels[kind].toLowerCase()}
             </Button>
-            <Button disabled={busy}>
-              <Save size={16} />
-              {busy ? "Saving…" : "Save changes"}
-            </Button>
-          </div>
+          }
+        />
+        <form
+          key={row?.id || "new"}
+          className="admin-editor form-stack"
+          onSubmit={save}
+        >
+          <fieldset className="editor-fieldset" disabled={busy}>
+            <EditorLayout
+              aside={
+                <>
+                  <EditorCard
+                    title="Media"
+                    description={
+                      kind === "gallery"
+                        ? "Required. Pick the photo shown in the gallery."
+                        : "Pick a photo from the media library."
+                    }
+                    className="media-card"
+                  >
+                    <MediaSelect
+                      items={media}
+                      value={row?.mediaId}
+                      required={kind === "gallery" || kind === "banners"}
+                    />
+                  </EditorCard>
+                  <EditorCard
+                    step={hasDetails ? "03" : "02"}
+                    title="Publishing"
+                    description="Control visibility and ordering on the website."
+                  >
+                    <Field
+                      title="Display order"
+                      name="position"
+                      type="number"
+                      min="0"
+                      max="99999"
+                      hint="Lower numbers appear first."
+                      defaultValue={row?.position ?? 0}
+                      required
+                    />
+                    <SwitchField
+                      name="published"
+                      title="Published"
+                      description="Turn off to keep this as a draft."
+                      defaultChecked={row?.published ?? true}
+                    />
+                    {(hasPrice || kind === "testimonials") && (
+                      <SwitchField
+                        name="sample"
+                        title="Sample content"
+                        description="Show a small “sample” note on the website."
+                        defaultChecked={row?.sample ?? true}
+                      />
+                    )}
+                    {kind === "dishes" && (
+                      <SwitchField
+                        name="featured"
+                        title="House favourite"
+                        description="Feature this dish in the highlights."
+                        defaultChecked={row?.featured}
+                      />
+                    )}
+                  </EditorCard>
+                </>
+              }
+            >
+              <EditorCard
+                step="01"
+                title="Content"
+                description={contentHelp[kind]}
+              >
+                <Field
+                  title={kind === "testimonials" ? "Review title" : "Title"}
+                  name="title"
+                  required
+                  maxLength={140}
+                  defaultValue={row?.title}
+                />
+                {kind === "banners" || kind === "offers" ? (
+                  <div className="field-grid">
+                    <Field
+                      title="URL slug"
+                      placeholder="Generated from the title"
+                      name="slug"
+                      pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                      maxLength={120}
+                      hint="Leave blank to generate it from the title."
+                      defaultValue={row?.slug}
+                    />
+                    <Field
+                      title={
+                        kind === "banners" ? "Accent headline" : "Offer label"
+                      }
+                      name="subtitle"
+                      maxLength={100}
+                      defaultValue={row?.subtitle}
+                    />
+                  </div>
+                ) : (
+                  <Field
+                    title="URL slug"
+                    placeholder="Generated from the title"
+                    name="slug"
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                    maxLength={120}
+                    hint="Leave blank to generate it from the title."
+                    defaultValue={row?.slug}
+                  />
+                )}
+                <Area
+                  title={
+                    kind === "testimonials" ? "Guest review" : "Description"
+                  }
+                  name="description"
+                  required={kind === "testimonials"}
+                  maxLength={4000}
+                  hint={
+                    kind === "testimonials"
+                      ? "The review as written by the guest."
+                      : "Shown on the public website."
+                  }
+                  defaultValue={row?.description}
+                />
+              </EditorCard>
+              {hasDetails && (
+                <EditorCard
+                  step="02"
+                  title={
+                    kind === "testimonials"
+                      ? "Guest review"
+                      : kind === "offers"
+                        ? "Offer details"
+                        : "Menu details"
+                  }
+                  description={
+                    kind === "testimonials"
+                      ? "Who wrote the review and how they rated their visit."
+                      : kind === "offers"
+                        ? "Pricing and the details guests see with this offer."
+                        : "Category, dietary label and price."
+                  }
+                >
+                  {kind === "testimonials" && (
+                    <>
+                      <div className="field-grid">
+                        <Field
+                          title="Guest name"
+                          name="authorName"
+                          required
+                          maxLength={100}
+                          defaultValue={row?.authorName}
+                        />
+                        <Field
+                          title="Email address"
+                          name="authorEmail"
+                          type="email"
+                          maxLength={254}
+                          defaultValue={row?.authorEmail}
+                        />
+                      </div>
+                      <RatingField value={row?.rating ?? 5} />
+                    </>
+                  )}
+                  {kind === "dishes" && (
+                    <div className="field-grid">
+                      <label>
+                        Category
+                        <select
+                          name="categoryId"
+                          defaultValue={row?.categoryId || ""}
+                          required
+                        >
+                          <option value="">Choose category</option>
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Dietary label
+                        <select name="diet" defaultValue={row?.diet || ""}>
+                          <option value="">Unspecified</option>
+                          {diets.map((d) => (
+                            <option key={d}>{d}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  {hasPrice && (
+                    <Field
+                      title="Price (₹)"
+                      type="number"
+                      name="price"
+                      min="0"
+                      max="1000000"
+                      step="0.01"
+                      hint="Leave blank to show “Ask for price”."
+                      defaultValue={row?.price == null ? "" : row.price / 100}
+                    />
+                  )}
+                </EditorCard>
+              )}
+            </EditorLayout>
+          </fieldset>
+          <SaveBar
+            note={
+              row
+                ? "Changes go live as soon as you save."
+                : "This " +
+                  singular[kind] +
+                  " appears on the website once published."
+            }
+            busy={busy}
+            onCancel={() => setEditor(null)}
+            saveLabel={"Save " + singular[kind]}
+          />
         </form>
       </>
     );
